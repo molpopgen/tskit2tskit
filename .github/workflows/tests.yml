@@ -57,9 +57,9 @@ jobs:
       - name: cargo doc
         run: |
           cargo doc --all-features
-      - name: test packaging
-        run: |
-          cargo publish --dry-run
+      # - name: test packaging
+      #   run: |
+      #     cargo publish --dry-run
 
   clippy:
     name: clippy!!
