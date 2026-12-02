@@ -52,21 +52,17 @@ impl From<Error> for PyErr {
 /// a Python `_tskit.TableCollection` (the so-called
 /// "low-level" implementation of a table collection.)
 pub struct SharedTableCollection {
-    tables: Option<tskit::TableCollection>,
-    pytables: Option<Py<PyAny>>,
+    tables: std::mem::ManuallyDrop<tskit::TableCollection>,
+    pytables: Py<PyAny>,
 }
 
-impl Drop for SharedTableCollection {
-    fn drop(&mut self) {
-        if self.tables.is_some() {
-            let t = self.tables.take().unwrap();
-            let _ = t.into_mut_ptr();
-        }
-        if self.pytables.is_some() {
-            self.pytables.take().unwrap();
-        }
-    }
-}
+// impl Drop for SharedTableCollection {
+//     fn drop(&mut self) {
+//         if self.pytables.is_some() {
+//             self.pytables.take().unwrap();
+//         }
+//     }
+// }
 
 impl SharedTableCollection {
     /// Constructor
@@ -107,8 +103,8 @@ impl SharedTableCollection {
             tskit::TableCollection::new_borrowed_from_raw(std::ptr::NonNull::new(*ptr).unwrap())
         }?;
         Ok(Self {
-            tables: Some(tables),
-            pytables: Some(pytables),
+            tables: std::mem::ManuallyDrop::new(tables),
+            pytables,
         })
     }
 
@@ -142,17 +138,17 @@ impl SharedTableCollection {
             tskit::TableCollection::new_borrowed_from_raw(std::ptr::NonNull::new(*ptr).unwrap())
         }?;
         Ok(Self {
-            tables: Some(tables),
-            pytables: Some(pytables),
+            tables: std::mem::ManuallyDrop::new(tables),
+            pytables,
         })
     }
 
     unsafe fn as_rust(&self) -> &tskit::TableCollection {
-        self.tables.as_ref().unwrap()
+        &self.tables
     }
 
     unsafe fn as_mut_rust(&mut self) -> &mut tskit::TableCollection {
-        self.tables.as_mut().unwrap()
+        &mut self.tables
     }
 
     /// Perform operations on an immutable [`tskit::TableCollection`]
@@ -210,13 +206,7 @@ impl SharedTableCollection {
     }
 
     fn into_ll_python_tables(self) -> Py<PyAny> {
-        let mut t = self;
-        let mut tables = None;
-        let mut pytables = None;
-        std::mem::swap(&mut t.tables, &mut tables);
-        std::mem::swap(&mut t.pytables, &mut pytables);
-        let _ = tables.unwrap().into_mut_ptr();
-        pytables.unwrap()
+        self.pytables
     }
 
     /// Consume and return a *python* `tskit.TableCollection`.
