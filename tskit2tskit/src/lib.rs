@@ -3,6 +3,7 @@
 #![deny(rustdoc::broken_intra_doc_links)]
 
 use pyo3::prelude::*;
+use tskit::TskitError;
 
 #[derive(Debug)]
 #[non_exhaustive]
@@ -63,6 +64,24 @@ pub struct SharedTableCollection {
 //         }
 //     }
 // }
+//
+
+unsafe fn make_borrowed_table_collection(
+    ll_tables: &Py<PyAny>,
+) -> Result<tskit::TableCollection, TskitError> {
+    assert!(!ll_tables.as_ptr().is_null());
+    // SAFETY: ll_tables is a valid pointer to the low-level type.
+    // (Else we'd have gotten an error above.)
+    // The pointer is not NULL and it MUST have been initialized
+    // by tskit-python.
+    let ptr = unsafe { read_tsk_ptr(ll_tables.as_ptr()) };
+    assert!(!ptr.is_null());
+    // SAFETY: ptr is not NULL
+    assert!(!unsafe { *ptr }.is_null());
+    // SAFETY: nothing is NULL
+    // The pointee has been initialized w/o error over in Python
+    unsafe { tskit::TableCollection::new_borrowed_from_raw(std::ptr::NonNull::new(*ptr).unwrap()) }
+}
 
 impl SharedTableCollection {
     /// Constructor
@@ -92,16 +111,7 @@ impl SharedTableCollection {
             .getattr("TableCollection")?
             .call1((sequence_length,))?
             .unbind();
-        // SAFETY: initialization happened just fine on the Python side
-        let ptr = unsafe { read_tsk_ptr(pytables.as_ptr()) };
-        assert!(!ptr.is_null());
-        // SAFETY: ptr is not NULL
-        assert!(!unsafe { *ptr }.is_null());
-        // SAFETY: nothing is NULL
-        // The pointee has been initialized w/o error over in Python
-        let tables = unsafe {
-            tskit::TableCollection::new_borrowed_from_raw(std::ptr::NonNull::new(*ptr).unwrap())
-        }?;
+        let tables = unsafe { make_borrowed_table_collection(&pytables) }?;
         Ok(Self {
             tables: std::mem::ManuallyDrop::new(tables),
             pytables,
@@ -123,20 +133,7 @@ impl SharedTableCollection {
         pytables: Py<PyAny>,
     ) -> Result<Self, Error> {
         let ll_tables = pytables.getattr(py, "_ll_tables")?;
-        assert!(!ll_tables.as_ptr().is_null());
-        // SAFETY: ll_tables is a valid pointer to the low-level type.
-        // (Else we'd have gotten an error above.)
-        // The pointer is not NULL and it MUST have been initialized
-        // by tskit-python.
-        let ptr = unsafe { read_tsk_ptr(ll_tables.as_ptr()) };
-        assert!(!ptr.is_null());
-        // SAFETY: ptr is not NULL
-        assert!(!unsafe { *ptr }.is_null());
-        // SAFETY: nothing is NULL
-        // The pointee has been initialized w/o error over in Python
-        let tables = unsafe {
-            tskit::TableCollection::new_borrowed_from_raw(std::ptr::NonNull::new(*ptr).unwrap())
-        }?;
+        let tables = unsafe { make_borrowed_table_collection(&ll_tables) }?;
         Ok(Self {
             tables: std::mem::ManuallyDrop::new(tables),
             pytables,
