@@ -15,7 +15,7 @@ license = "MIT"
 
 [workspace.dependencies]
 # dependencies
-tskit = { version = "0.16.4" }
+tskit = { version = "0.17.0-alpha.0", git = "https://github.com/tskit-dev/tskit-rust" }
 pyo3 = { version = ">=0.28.3" }
 
 [workspace.lints.rust]
