@@ -265,8 +265,8 @@ impl SharedTableCollection {
 /// a Python `_tskit.TreeSequence` (the so-called
 /// "low-level" implementation of a tree sequence.)
 pub struct SharedTreeSequence {
-    treeseq: Option<tskit::TreeSequence>,
-    pytree_sequence: Option<Py<PyAny>>,
+    treeseq: std::mem::ManuallyDrop<tskit::TreeSequence>,
+    _pytree_sequence: Py<PyAny>,
 }
 
 impl SharedTreeSequence {
@@ -323,13 +323,13 @@ impl SharedTreeSequence {
         unsafe { tskit::bindings::tsk_treeseq_get_sequence_length(nn.as_ptr()) };
         let treeseq = unsafe { tskit::TreeSequence::new_borrowed_from_raw(nn) }?;
         Ok(Self {
-            treeseq: Some(treeseq),
-            pytree_sequence: Some(pyts),
+            treeseq: std::mem::ManuallyDrop::new(treeseq),
+            _pytree_sequence: pyts,
         })
     }
 
     unsafe fn as_rust(&self) -> &tskit::TreeSequence {
-        self.treeseq.as_ref().unwrap()
+        &self.treeseq
     }
 
     /// Perform operations on an immutable [`tskit::TreeSequence`]
@@ -372,18 +372,6 @@ impl SharedTreeSequence {
         F: FnMut(&tskit::TreeSequence) -> R,
     {
         f(self.as_rust())
-    }
-}
-
-impl Drop for SharedTreeSequence {
-    fn drop(&mut self) {
-        if self.treeseq.is_some() {
-            let t = self.treeseq.take().unwrap();
-            let _ = t.into_mut_ptr();
-        }
-        if self.pytree_sequence.is_some() {
-            self.pytree_sequence.take().unwrap();
-        }
     }
 }
 
